@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>จุดสแกนเช็คชื่อเข้าหอพัก (สำหรับครู)</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body {
+      margin: 0; padding: 16px; background: #0f172a; color: #f8fafc;
+      display: flex; justify-content: center; min-height: 100vh;
+    }
+    .container { width: 100%; max-width: 460px; text-align: center; }
+    h2 { margin: 0 0 6px; font-size: 1.3rem; }
+    .sub-header { font-size: 0.85rem; color: #94a3b8; margin-bottom: 14px; }
+
+    #reader {
+      width: 100%; border-radius: 16px; overflow: hidden;
+      background: #1e293b; border: 3px solid #334155; min-height: 260px;
+    }
+    .controls {
+      margin: 14px 0; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;
+    }
+    button {
+      padding: 10px 16px; border: none; border-radius: 8px;
+      font-size: 0.9rem; font-weight: 600; cursor: pointer;
+    }
+    .btn-start { background: #2563eb; color: #fff; }
+    .btn-switch { background: #0ea5e9; color: #fff; }
+    .btn-stop { background: #475569; color: #fff; }
+
+    .result-box {
+      margin-top: 14px; padding: 18px; border-radius: 14px;
+      font-size: 1.05rem; font-weight: 600; transition: all 0.2s ease;
+      background: #1e293b; border: 2px solid #334155; min-height: 96px;
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+    }
+    .result-box.success {
+      background: #14532d; border-color: #22c55e; color: #dcfce7;
+      box-shadow: 0 0 24px rgba(34, 197, 94, 0.45);
+    }
+    .result-box.error {
+      background: #7f1d1d; border-color: #ef4444; color: #fee2e2;
+      box-shadow: 0 0 24px rgba(239, 68, 68, 0.45);
+    }
+    .result-box.loading {
+      background: #713f12; border-color: #eab308; color: #fef9c3;
+    }
+    .status-dot {
+      width: 16px; height: 16px; border-radius: 50%; margin-bottom: 8px;
+      background: #64748b;
+    }
+    .success .status-dot { background: #22c55e; }
+    .error .status-dot { background: #ef4444; }
+    .loading .status-dot { background: #eab308; }
+    .sub-text { font-size: 0.85rem; font-weight: 400; opacity: 0.9; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>จุดสแกนเช็คชื่อเข้าหอพัก</h2>
+    <div class="sub-header">จุดสแกนสำหรับครู (GitHub Pages)</div>
+
+    <div id="reader"></div>
+
+    <div class="controls">
+      <button class="btn-start" onclick="startScanner()">เปิดกล้อง</button>
+      <button class="btn-switch" onclick="switchCamera()">สลับกล้อง</button>
+      <button class="btn-stop" onclick="stopScanner()">ปิดกล้อง</button>
+    </div>
+
+    <div id="resultBox" class="result-box">
+      <div class="status-dot"></div>
+      <div id="resultTitle">กำลังเปิดกล้อง...</div>
+      <div id="resultSub" class="sub-text">กรุณากดอนุญาตสิทธิ์กล้องหากเบราว์เซอร์สอบถาม</div>
+    </div>
+  </div>
+
+  <script>
+    // ====== วางลิงก์ Web App จาก Google Apps Script ตรงนี้ (ลงท้ายด้วย /exec) ======
+    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec';
+    // =========================================================================
+
+    let html5QrCode = null;
+    let isScanning = false;
+    let isProcessing = false;
+    let currentFacingMode = 'environment';
+
+    const resultBox = document.getElementById('resultBox');
+    const resultTitle = document.getElementById('resultTitle');
+    const resultSub = document.getElementById('resultSub');
+
+    function playBeep(isSuccess) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = isSuccess ? 'sine' : 'sawtooth';
+        osc.frequency.value = isSuccess ? 880 : 240;
+        gain.gain.value = 0.15;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, isSuccess ? 160 : 320);
+      } catch (e) {}
+    }
+
+    function setResultUI(state, title, subText) {
+      resultBox.className = 'result-box ' + state;
+      resultTitle.textContent = title;
+      resultSub.textContent = subText || '';
+    }
+
+    function handleServerResponse(res) {
+      if (res && res.status === 'success') {
+        playBeep(true);
+        setResultUI('success', 'บันทึกสำเร็จ', res.message);
+      } else {
+        playBeep(false);
+        setResultUI('error', 'ปฏิเสธการสแกน', (res && res.message) ? res.message : 'เกิดข้อผิดพลาด');
+      }
+
+      // หน่วงเวลา 1 วินาทีก่อนเปิดรับการสแกนคนถัดไป
+      setTimeout(() => {
+        isProcessing = false;
+      }, 1000);
+    }
+
+    function handleServerError(err) {
+      playBeep(false);
+      setResultUI('error', 'เชื่อมต่อ Google Sheets ไม่สำเร็จ', err.message || 'ตรวจสอบ URL หรือสิทธิ์ Deploy (Anyone)');
+      setTimeout(() => {
+        isProcessing = false;
+      }, 1000);
+    }
+
+    function onScanSuccess(decodedText) {
+      if (isProcessing) return;
+      isProcessing = true;
+
+      if (!GAS_WEB_APP_URL || GAS_WEB_APP_URL.includes('YOUR_DEPLOYMENT_ID')) {
+        handleServerError(new Error('ยังไม่ได้วางลิงก์ GAS_WEB_APP_URL ในโค้ด'));
+        return;
+      }
+
+      setResultUI('loading', 'กำลังตรวจสอบและบันทึก...', 'โปรดรอสักครู่');
+
+      fetch(GAS_WEB_APP_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ qrData: decodedText })
+      })
+      .then(response => response.json())
+      .then(data => handleServerResponse(data))
+      .catch(err => handleServerError(err));
+    }
+
+    async function startScanner() {
+      if (isScanning) return;
+      if (!html5QrCode) {
+        html5QrCode = new Html5Qrcode('reader');
+      }
+
+      try {
+        await html5QrCode.start(
+          { facingMode: currentFacingMode },
+          { fps: 10, qrbox: { width: 250, height: 250 } },
+          onScanSuccess,
+          () => {}
+        );
+        isScanning = true;
+        setResultUI('', 'พร้อมสแกน QR Code', 'หันกล้องไปที่หน้าจอมือถือของนักเรียน');
+      } catch (err) {
+        try {
+          const cameras = await Html5Qrcode.getCameras();
+          if (cameras && cameras.length > 0) {
+            await html5QrCode.start(
+              cameras[0].id,
+              { fps: 10, qrbox: { width: 250, height: 250 } },
+              onScanSuccess,
+              () => {}
+            );
+            isScanning = true;
+            setResultUI('', 'พร้อมสแกน QR Code', 'ใช้งานกล้องเริ่มต้นของเครื่อง');
+            return;
+          }
+        } catch (e2) {}
+        setResultUI('error', 'ไม่สามารถเปิดกล้องได้', 'กรุณากดอนุญาตสิทธิ์กล้องใน Chrome / Safari');
+      }
+    }
+
+    async function stopScanner() {
+      if (html5QrCode && isScanning) {
+        try {
+          await html5QrCode.stop();
+          isScanning = false;
+          setResultUI('', 'ปิดกล้องแล้ว', 'กดปุ่ม "เปิดกล้อง" เพื่อเริ่มสแกนใหม่');
+        } catch (e) {}
+      }
+    }
+
+    async function switchCamera() {
+      currentFacingMode = (currentFacingMode === 'environment') ? 'user' : 'environment';
+      if (isScanning) {
+        await stopScanner();
+        await startScanner();
+      }
+    }
+
+    window.addEventListener('load', startScanner);
+  </script>
+</body>
+</html>
