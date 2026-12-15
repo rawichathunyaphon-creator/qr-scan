@@ -78,9 +78,8 @@
   </div>
 
   <script>
-    // ====== วางลิงก์ Web App จาก Google Apps Script ตรงนี้ (ลงท้ายด้วย /exec) ======
-    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec';
-    // =========================================================================
+    // ลิงก์ Web App ของ Google Apps Script
+    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwvjRuMsJjigDPyRAJsUALK4PHXmLoh9oTDhS6D1sybVSRI-TJN2sNzfWv002aXH7QX/exec';
 
     let html5QrCode = null;
     let isScanning = false;
@@ -138,11 +137,6 @@
     function onScanSuccess(decodedText) {
       if (isProcessing) return;
       isProcessing = true;
-
-      if (!GAS_WEB_APP_URL || GAS_WEB_APP_URL.includes('YOUR_DEPLOYMENT_ID')) {
-        handleServerError(new Error('ยังไม่ได้วางลิงก์ GAS_WEB_APP_URL ในโค้ด'));
-        return;
-      }
 
       setResultUI('loading', 'กำลังตรวจสอบและบันทึก...', 'โปรดรอสักครู่');
 
