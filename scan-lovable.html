@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>สแกนเช็คชื่อ (โหมดทดลอง • Lovable)</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #0f172a;
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .container {
+      width: 100%;
+      max-width: 440px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+    }
+    .sandbox-banner {
+      background: #f59e0b;
+      color: #0f172a;
+      font-weight: 700;
+      font-size: 0.85rem;
+      text-align: center;
+      padding: 8px 12px;
+    }
+    .content { padding: 18px; }
+    h1 { margin: 0 0 4px; font-size: 1.2rem; text-align: center; }
+    .subtitle {
+      margin: 0 0 14px;
+      font-size: 0.82rem;
+      color: #94a3b8;
+      text-align: center;
+    }
+    #reader {
+      width: 100%;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #0f172a;
+      border: 1px solid #334155;
+      min-height: 240px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #64748b;
+      font-size: 0.9rem;
+    }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    button {
+      flex: 1;
+      padding: 11px 12px;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-secondary { background: #334155; color: #f8fafc; }
+    .btn-danger { background: #dc2626; color: #fff; }
+
+    .result-box {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 14px;
+      border: 1px solid #334155;
+      text-align: center;
+    }
+    .status-idle { background: #0f172a; color: #94a3b8; }
+    .status-loading { background: #713f12; border-color: #eab308; color: #fef08a; }
+    .status-success { background: #14532d; border-color: #22c55e; color: #dcfce7; }
+    .status-error { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
+    .result-title { font-size: 1.05rem; font-weight: 700; margin-bottom: 4px; }
+    .result-detail { font-size: 0.88rem; line-height: 1.45; word-break: break-word; }
+
+    details {
+      margin-top: 12px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 0.83rem;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: #38bdf8;
+      outline: none;
+    }
+    .debug-pre {
+      margin: 8px 0 0;
+      padding: 8px;
+      background: #1e293b;
+      border-radius: 8px;
+      font-family: Consolas, monospace;
+      font-size: 0.78rem;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    textarea {
+      width: 100%;
+      margin-top: 8px;
+      min-height: 68px;
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #f8fafc;
+      font-family: Consolas, monospace;
+      font-size: 0.8rem;
+      resize: vertical;
+    }
+    .log-list {
+      margin: 8px 0 0;
+      padding-left: 16px;
+      color: #cbd5e1;
+      font-size: 0.78rem;
+      line-height: 1.5;
+    }
+    .env-warn {
+      margin-bottom: 12px;
+      padding: 10px;
+      border-radius: 10px;
+      background: #7f1d1d;
+      color: #fecaca;
+      font-size: 0.82rem;
+      line-height: 1.4;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="sandbox-banner">โหมดทดสอบ • เชื่อมต่อ GAS ตัวสำเนา (สำหรับเช็ก QR Lovable)</div>
+    <div class="content">
+      <h1>จุดสแกนเช็คชื่อ (ตัวทดลอง)</h1>
+      <p class="subtitle">แยกไฟล์เพื่อความปลอดภัย ไม่กระทบระบบจริง</p>
+
+      <div id="envWarn" class="env-warn"></div>
+
+      <div id="reader">กด "เปิดกล้องสแกน" เพื่อเริ่มใช้งาน</div>
+
+      <div class="btn-row">
+        <button id="btnStart" class="btn-primary" onclick="startCamera()">เปิดกล้องสแกน</button>
+        <button id="btnSwitch" class="btn-secondary" onclick="switchCamera()" disabled>สลับกล้อง</button>
+        <button id="btnStop" class="btn-danger" onclick="stopCamera()" disabled>หยุด</button>
+      </div>
+
+      <div id="resultBox" class="result-box status-idle">
+        <div id="resultTitle" class="result-title">พร้อมสแกน QR Code</div>
+        <div id="resultDetail" class="result-detail">หันกล้องไปที่หน้าบัตรนักเรียนจาก Lovable</div>
+      </div>
+
+      <details open>
+        <summary>ข้อมูลดิบใน QR (เช็กโครงสร้างจาก Lovable)</summary>
+        <div id="inspectorSummary" class="result-detail" style="margin-top:8px; color:#94a3b8;">
+          ยังไม่มีข้อมูลที่สแกน
+        </div>
+        <pre id="rawQrText" class="debug-pre">-</pre>
+      </details>
+
+      <details>
+        <summary>วางข้อความ QR ทดสอบเอง (กรณีมีมือถือเครื่องเดียว)</summary>
+        <textarea id="manualInput" placeholder='{"sid":"STD67001","name":"นายไก่ ตั้งใจเรียน","ts":176693200}'></textarea>
+        <div class="btn-row">
+          <button class="btn-primary" onclick="submitManual()">ส่งข้อความไปทดสอบกับ GAS</button>
+        </div>
+      </details>
+
+      <details>
+        <summary>ประวัติการสแกนรอบนี้ (5 รายการล่าสุด)</summary>
+        <ul id="logList" class="log-list">
+          <li>ยังไม่มีประวัติ</li>
+        </ul>
+      </details>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 🔧 ลิงก์ Web App (/exec) ของ Google Apps Script (ใส่ให้แล้ว)
+    // =========================================================================
+    const GAS_EXEC_URL = 'https://script.google.com/macros/s/AKfycbxjlZOcFD55m1ztaIH2VOWLEtzCiSrqGNcEHH7qeJKbnLpszgZSX9HhahrfrsnCoAHH/exec';
+    const SCAN_COOLDOWN_MS = 3500; // พักกันสแกนซ้ำ (3.5 วินาที)
+    // =========================================================================
+
+    let html5QrCode = null;
+    let isScanning = false;
+    let isProcessing = false;
+    let cooldownUntil = 0;
+    let currentFacingMode = 'environment';
+    let audioCtx = null;
+    const scanLogs = [];
+
+    const envWarn = document.getElementById('envWarn');
+    const btnStart = document.getElementById('btnStart');
+    const btnSwitch = document.getElementById('btnSwitch');
+    const btnStop = document.getElementById('btnStop');
+    const resultBox = document.getElementById('resultBox');
+    const resultTitle = document.getElementById('resultTitle');
+    const resultDetail = document.getElementById('resultDetail');
+    const inspectorSummary = document.getElementById('inspectorSummary');
+    const rawQrText = document.getElementById('rawQrText');
+    const logList = document.getElementById('logList');
+
+    function isConfigReady() {
+      return (
+        GAS_EXEC_URL.startsWith('https://script.google.com/macros/s/') &&
+        GAS_EXEC_URL.endsWith('/exec') &&
+        !GAS_EXEC_URL.includes('ใส่_URL')
+      );
+    }
+
+    function checkConfigOnLoad() {
+      if (!isConfigReady()) {
+        envWarn.style.display = 'block';
+        envWarn.textContent = 'ยังไม่ได้ใส่ลิงก์ GAS_EXEC_URL ของตัวสำเนาล่าสุด กรุณาแก้ไขบรรทัด GAS_EXEC_URL ในไฟล์นี้ก่อนสแกนครับ';
+      }
+      if (typeof Html5Qrcode === 'undefined') {
+        setResult('error', 'โหลดตัวสแกนไม่สำเร็จ', 'ไม่สามารถโหลดไลบรารีกล้องได้ กรุณาเช็กอินเทอร์เน็ตแล้วรีเฟรชหน้าเว็บ');
+      }
+    }
+
+    function unlockAudio() {
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) audioCtx = new AudioContextClass();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      } catch (_) {}
+    }
+
+    function playBeep(isSuccess) {
+      try {
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = isSuccess ? 880 : 260;
+        gain.gain.value = 0.08;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + (isSuccess ? 0.14 : 0.3));
+      } catch (_) {}
+    }
+
+    function setResult(type, title, detail) {
+      resultBox.className = 'result-box status-' + type;
+      resultTitle.textContent = title;
+      resultDetail.textContent = detail;
+    }
+
+    function addLog(ok, text) {
+      const timeStr = new Date().toLocaleTimeString('th-TH', { hour12: false });
+      scanLogs.unshift(`[${timeStr}] ${ok ? 'ผ่าน' : 'ไม่ผ่าน'}: ${text}`);
+      if (scanLogs.length > 5) scanLogs.pop();
+
+      logList.innerHTML = '';
+      scanLogs.forEach((item) => {
+        const li = document.createElement('li');
+        li.textContent = item;
+        logList.appendChild(li);
+      });
+    }
+
+    function inspectQrPayload(rawText) {
+      rawQrText.textContent = rawText;
+
+      let parsed;
+      try {
+        parsed = JSON.parse(rawText);
+        if (typeof parsed === 'string') parsed = JSON.parse(parsed);
+      } catch (_) {
+        inspectorSummary.style.color = '#fca5a5';
+        inspectorSummary.textContent = 'รูปแบบไม่ใช่ JSON (อาจเป็นลิงก์หรือข้อความธรรมดา)';
+        return;
+      }
+
+      if (!parsed || typeof parsed !== 'object') {
+        inspectorSummary.style.color = '#fca5a5';
+        inspectorSummary.textContent = 'อ่าน JSON ได้แต่ไม่ใช่ Object';
+        return;
+      }
+
+      const sid = String(parsed.sid || parsed.studentId || '').trim();
+      const name = String(parsed.name || parsed.studentName || '').trim();
+      const rawTs = (parsed.ts !== undefined && parsed.ts !== null && parsed.ts !== '')
+        ? parsed.ts
+        : parsed.timestamp;
+      let tsNum = (rawTs !== undefined && rawTs !== null && rawTs !== '') ? Number(rawTs) : NaN;
+
+      let unitNote = '10 วินาที';
+      if (!isNaN(tsNum)) {
+        if (tsNum > 100000000000) {
+          tsNum = Math.floor(tsNum / 10000);
+          unitNote = 'มิลลิวินาที (แปลงเป็นรอบ 10 วิแล้ว)';
+        } else if (tsNum > 1000000000) {
+          tsNum = Math.floor(tsNum / 10);
+          unitNote = 'วินาที (แปลงเป็นรอบ 10 วิแล้ว)';
+        }
+      }
+
+      const serverSlot = Math.floor(Date.now() / 10000);
+      const diff = !isNaN(tsNum) ? Math.abs(serverSlot - tsNum) : null;
+      const hasStandardKeys = ('sid' in parsed) && ('name' in parsed) && ('ts' in parsed);
+
+      if (sid && name && diff !== null) {
+        const keyMsg = hasStandardKeys ? 'ชื่อคีย์ตรงมาตรฐาน (sid/name/ts)' : 'พบคีย์แบบเก่า (แนะนำให้แก้เป็น sid/name/ts)';
+        inspectorSummary.style.color = hasStandardKeys && diff <= 1 ? '#86efac' : '#fde047';
+        inspectorSummary.textContent = `${keyMsg} | รหัส: ${sid} | หน่วยเวลา: ${unitNote} | ห่างจากเวลาเครื่องนี้: ${diff} รอบ`;
+      } else {
+        inspectorSummary.style.color = '#fca5a5';
+        inspectorSummary.textContent = 'ข้อมูลไม่ครบ (ต้องมี sid, name และ ts)';
+      }
+    }
+
+    async function sendToGas(rawText) {
+      if (isProcessing) return;
+      inspectQrPayload(rawText);
+
+      if (!isConfigReady()) {
+        setResult('error', 'ยังไม่ได้ตั้งค่า URL', 'กรุณาใส่ลิงก์ /exec ของตัวสำเนาล่าสุดในไฟล์ scan-lovable.html');
+        return;
+      }
+
+      isProcessing = true;
+      setResult('loading', 'กำลังตรวจสอบกับ GAS ตัวสำเนา...', 'รอสักครู่');
+
+      try {
+        const res = await fetch(GAS_EXEC_URL, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ qrData: rawText })
+        });
+
+        const bodyText = await res.text();
+        let data;
+        try {
+          data = JSON.parse(bodyText);
+        } catch (_) {
+          throw new Error('GAS ไม่ได้ส่ง JSON กลับมา (ตรวจสอบสิทธิ์ Web App ว่าเป็น "ทุกคน / Anyone" หรือลิงก์ /exec ถูกต้องไหม)');
+        }
+
+        if (data.status === 'success') {
+          const detail = data.data
+            ? `${data.data.name} (${data.data.sid}) • ${data.data.timestamp}`
+            : (data.message || 'บันทึกลงชีตตัวสำเนาเรียบร้อย');
+          setResult('success', 'เช็คชื่อสำเร็จ', detail);
+          playBeep(true);
+          addLog(true, detail);
+        } else {
+          const msg = data.message || 'ปฏิเสธการสแกน';
+          setResult('error', 'ปฏิเสธการสแกน', msg);
+          playBeep(false);
+          addLog(false, msg);
+        }
+      } catch (err) {
+        setResult('error', 'เชื่อมต่อไม่สำเร็จ', err.message);
+        playBeep(false);
+        addLog(false, err.message);
+      } finally {
+        isProcessing = false;
+        cooldownUntil = Date.now() + SCAN_COOLDOWN_MS;
+      }
+    }
+
+    function onScanSuccess(decodedText) {
+      if (isProcessing || Date.now() < cooldownUntil) return;
+      sendToGas(decodedText);
+    }
+
+    async function startCamera() {
+      unlockAudio();
+      if (typeof Html5Qrcode === 'undefined') return;
+      if (isScanning) return;
+
+      if (!html5QrCode) {
+        html5QrCode = new Html5Qrcode('reader');
+      }
+
+      btnStart.disabled = true;
+      setResult('loading', 'กำลังเปิดกล้อง...', 'กดอนุญาตการใช้กล้องหากเบราว์เซอร์สอบถาม');
+
+      try {
+        await html5QrCode.start(
+          { facingMode: currentFacingMode },
+          {
+            fps: 10,
+            qrbox: (w, h) => {
+              const size = Math.max(180, Math.min(260, Math.floor(Math.min(w, h) * 0.72)));
+              return { width: size, height: size };
+            }
+          },
+          onScanSuccess,
+          () => {}
+        );
+        isScanning = true;
+        btnSwitch.disabled = false;
+        btnStop.disabled = false;
+        setResult('idle', 'พร้อมสแกน QR Code', 'หันกล้องไปที่หน้าบัตรนักเรียนจาก Lovable');
+      } catch (err) {
+        btnStart.disabled = false;
+        isScanning = false;
+        setResult('error', 'เปิดกล้องไม่สำเร็จ', 'ตรวจสอบสิทธิ์กล้อง และเปิดผ่าน Chrome/Safari (ไม่ใช่ในแอปแชท)');
+      }
+    }
+
+    async function stopCamera() {
+      if (!html5QrCode || !isScanning) return;
+      try {
+        await html5QrCode.stop();
+        html5QrCode.clear();
+      } catch (_) {}
+      isScanning = false;
+      btnStart.disabled = false;
+      btnSwitch.disabled = true;
+      btnStop.disabled = true;
+      document.getElementById('reader').textContent = 'ปิดกล้องแล้ว กด "เปิดกล้องสแกน" เพื่อเริ่มใหม่';
+    }
+
+    async function switchCamera() {
+      if (!isScanning) return;
+      currentFacingMode = currentFacingMode === 'environment' ? 'user' : 'environment';
+      await stopCamera();
+      await startCamera();
+    }
+
+    function submitManual() {
+      unlockAudio();
+      const raw = document.getElementById('manualInput').value.trim();
+      if (!raw) {
+        setResult('error', 'ยังไม่ได้ใส่ข้อความ', 'วางข้อความ JSON ที่อ่านได้จาก QR Code ก่อนกดส่งครับ');
+        return;
+      }
+      sendToGas(raw);
+    }
+
+    window.addEventListener('load', checkConfigOnLoad);
+  </script>
+</body>
+</html>
